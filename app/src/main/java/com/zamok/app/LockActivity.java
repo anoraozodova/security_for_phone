@@ -2,12 +2,16 @@ package com.zamok.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
@@ -19,25 +23,70 @@ public class LockActivity extends Activity {
     private Prefs prefs;
     private String pkg;
     private CancellationSignal bioCancel;
+    private boolean pickerOpen;
     private final Handler h = new Handler(Looper.getMainLooper());
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
-        pad = new PinPad(this);
-        FrameLayout root = new FrameLayout(this);
-        root.addView(pad, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        setContentView(root);
-        pad.setListener(new PinPad.Listener() {
-            @Override public void onPin(String pin) { check(pin); }
-            @Override public void onBiometric() { startBio(); }
-        });
+        build();
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goHome);
         }
         handle(getIntent());
     }
+
+    /** Строит экран в текущей теме. Вызывается заново при смене темы. */
+    private void build() {
+        h.removeCallbacksAndMessages(null); // таймер паузы заново запустит handle()
+        Theme t = Theme.current(this);
+        t.applyWindow(this);
+        pad = new PinPad(this, t);
+        pad.setListener(new PinPad.Listener() {
+            @Override public void onPin(String pin) { check(pin); }
+            @Override public void onBiometric() { startBio(); }
+        });
+        FrameLayout root = new FrameLayout(this);
+        root.addView(pad, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        // Смена темы прямо на экране блокировки — без PIN-кода, это только внешний вид.
+        int d48 = dp(48);
+        // Кнопка палитры сверху, кружки тем — отдельной строкой под ней, чтобы влезали и на узких экранах.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setGravity(Gravity.END);
+        LinearLayout picker = Theme.picker(this, t, i -> {
+            prefs.setTheme(i);
+            String keep = pad.typed();
+            build();
+            handle(getIntent());
+            pad.restore(keep);
+        });
+        picker.setVisibility(pickerOpen ? View.VISIBLE : View.GONE);
+        ImageView palette = new ImageView(this);
+        palette.setImageResource(R.drawable.ic_palette);
+        palette.setImageTintList(ColorStateList.valueOf(t.accent));
+        palette.setScaleType(ImageView.ScaleType.CENTER);
+        palette.setBackground(t.keyPlain());
+        palette.setContentDescription(pickerOpen ? "Скрыть темы" : "Выбрать тему");
+        palette.setOnClickListener(v -> {
+            pickerOpen = !pickerOpen;
+            picker.setVisibility(pickerOpen ? View.VISIBLE : View.GONE);
+            palette.setContentDescription(pickerOpen ? "Скрыть темы" : "Выбрать тему");
+        });
+        top.addView(palette, new LinearLayout.LayoutParams(d48, d48));
+        top.addView(picker);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        tp.topMargin = dp(8);
+        tp.rightMargin = dp(8);
+        root.addView(top, tp);
+
+        Theme.fitSystemBars(root);
+        setContentView(root);
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);

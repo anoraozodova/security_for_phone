@@ -1,6 +1,7 @@
 package com.zamok.app;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -25,25 +26,28 @@ final class PinPad extends LinearLayout {
     private final LinearLayout dots;
     private final ImageView bioKey;
     private final StringBuilder pin = new StringBuilder();
+    private final Theme theme;
     private Listener listener;
     private boolean enabled = true;
 
-    PinPad(Context c) {
+    PinPad(Context c, Theme t) {
         super(c);
+        theme = t;
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
 
         ImageView lock = new ImageView(c);
         lock.setImageResource(R.drawable.ic_lock);
+        lock.setImageTintList(ColorStateList.valueOf(t.accent));
         addView(lock, new LayoutParams(dp(44), dp(44)));
 
-        title = text(c, 22, R.color.text);
+        title = text(c, 22, t.text);
         title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         LayoutParams tp = wrap();
         tp.topMargin = dp(20);
         addView(title, tp);
 
-        hint = text(c, 14, R.color.text_dim);
+        hint = text(c, 14, t.dim);
         LayoutParams hp = wrap();
         hp.topMargin = dp(6);
         addView(hint, hp);
@@ -52,7 +56,7 @@ final class PinPad extends LinearLayout {
         dots.setGravity(Gravity.CENTER);
         for (int i = 0; i < LEN; i++) {
             View d = new View(c);
-            d.setBackgroundResource(R.drawable.dot_empty);
+            d.setBackground(t.dot(false, dp(14), dp(1.5f)));
             LayoutParams lp = new LayoutParams(dp(14), dp(14));
             lp.leftMargin = lp.rightMargin = dp(10);
             dots.addView(d, lp);
@@ -74,16 +78,17 @@ final class PinPad extends LinearLayout {
                     ImageView iv = new ImageView(c);
                     iv.setScaleType(ImageView.ScaleType.CENTER);
                     iv.setImageResource(key.equals("bio") ? R.drawable.ic_fingerprint : R.drawable.ic_backspace);
-                    iv.setBackgroundResource(R.drawable.key_bg_plain);
+                    iv.setImageTintList(ColorStateList.valueOf(t.accent));
+                    iv.setBackground(t.keyPlain());
                     iv.setContentDescription(key.equals("bio") ? "Отпечаток или лицо" : "Стереть");
                     if (key.equals("bio")) bio = iv;
                     v = iv;
                 } else {
-                    TextView tv = text(c, 28, R.color.green);
+                    TextView tv = text(c, 28, t.accent);
                     tv.setText(key);
                     tv.setGravity(Gravity.CENTER);
                     tv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-                    tv.setBackgroundResource(R.drawable.key_bg);
+                    tv.setBackground(t.key());
                     v = tv;
                 }
                 v.setOnClickListener(x -> press(key, x));
@@ -103,7 +108,7 @@ final class PinPad extends LinearLayout {
 
     void setHint(String h, boolean error) {
         hint.setText(h);
-        hint.setTextColor(getContext().getColor(error ? R.color.error : R.color.text_dim));
+        hint.setTextColor(error ? theme.error : theme.dim);
     }
 
     void setBiometricVisible(boolean v) { bioKey.setVisibility(v ? VISIBLE : INVISIBLE); }
@@ -111,6 +116,11 @@ final class PinPad extends LinearLayout {
     void setInputEnabled(boolean e) { enabled = e; setAlpha(e ? 1f : 0.5f); }
 
     void clear() { pin.setLength(0); refreshDots(); }
+
+    /** Уже набранные цифры — чтобы не терять их при смене темы. */
+    String typed() { return pin.toString(); }
+
+    void restore(String p) { pin.setLength(0); pin.append(p); refreshDots(); }
 
     void shake() {
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -138,14 +148,14 @@ final class PinPad extends LinearLayout {
 
     private void refreshDots() {
         for (int i = 0; i < LEN; i++) {
-            dots.getChildAt(i).setBackgroundResource(i < pin.length() ? R.drawable.dot_full : R.drawable.dot_empty);
+            dots.getChildAt(i).setBackground(theme.dot(i < pin.length(), dp(14), dp(1.5f)));
         }
     }
 
     private TextView text(Context c, int sp, int color) {
         TextView t = new TextView(c);
         t.setTextSize(sp);
-        t.setTextColor(c.getColor(color));
+        t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
         return t;
     }
@@ -154,5 +164,5 @@ final class PinPad extends LinearLayout {
         return new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

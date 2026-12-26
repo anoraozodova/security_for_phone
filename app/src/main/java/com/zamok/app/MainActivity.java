@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private static final String[] STORES = {"com.android.vending", "com.sec.android.app.samsungapps"};
 
     private Prefs prefs;
+    private Theme t;
     private boolean authed;
     private long leftAt;
     private String firstPin;
@@ -47,6 +48,8 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
+        t = Theme.current(this);
+        t.applyWindow(this);
         if (!prefs.hasPin()) showSetup(false); else showAuth();
     }
 
@@ -70,7 +73,7 @@ public class MainActivity extends Activity {
 
     private void showSetup(boolean change) {
         firstPin = null;
-        PinPad pad = new PinPad(this);
+        PinPad pad = new PinPad(this, t);
         pad.setTitle(change ? "Новый PIN" : "Придумайте PIN");
         pad.setHint("4 цифры", false);
         pad.setListener(new PinPad.Listener() {
@@ -100,7 +103,7 @@ public class MainActivity extends Activity {
     // ---------- Вход ----------
 
     private void showAuth() {
-        PinPad pad = new PinPad(this);
+        PinPad pad = new PinPad(this, t);
         pad.setTitle("Введите PIN");
         pad.setHint("", false);
         boolean bio = prefs.biometricEnabled() && Bio.available(this);
@@ -141,6 +144,7 @@ public class MainActivity extends Activity {
     private void setCentered(View v) {
         FrameLayout root = new FrameLayout(this);
         root.addView(v, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        Theme.fitSystemBars(root);
         setContentView(root);
     }
 
@@ -160,14 +164,14 @@ public class MainActivity extends Activity {
         title.setText(R.string.app_name);
         title.setTextSize(32);
         title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        title.setTextColor(getColor(R.color.text));
+        title.setTextColor(t.text);
         head.addView(title);
 
         // Статус защиты
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackgroundResource(R.drawable.card_bg);
+        card.setBackground(t.rounded(t.surface, dp(18)));
         card.setPadding(dp(18), dp(16), dp(16), dp(16));
         statusDot = new View(this);
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
@@ -175,13 +179,13 @@ public class MainActivity extends Activity {
         card.addView(statusDot, dl);
         statusText = new TextView(this);
         statusText.setTextSize(16);
-        statusText.setTextColor(getColor(R.color.text));
+        statusText.setTextColor(t.text);
         card.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
         statusBtn = new TextView(this);
         statusBtn.setText("Включить");
-        statusBtn.setTextColor(getColor(R.color.bg));
+        statusBtn.setTextColor(t.onAccent);
         statusBtn.setTextSize(14);
-        statusBtn.setBackgroundResource(R.drawable.btn_bg);
+        statusBtn.setBackground(t.button(dp(24)));
         statusBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
         statusBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         card.addView(statusBtn);
@@ -194,7 +198,7 @@ public class MainActivity extends Activity {
             Switch sw = new Switch(this);
             sw.setText("Отпечаток или лицо");
             sw.setTextSize(16);
-            sw.setTextColor(getColor(R.color.text));
+            t.tint(sw);
             sw.setChecked(prefs.biometricEnabled());
             sw.setOnCheckedChangeListener((x, on) -> prefs.setBiometricEnabled(on));
             sw.setPadding(dp(4), dp(18), dp(4), dp(10));
@@ -203,21 +207,29 @@ public class MainActivity extends Activity {
         guardSwitch = new Switch(this);
         guardSwitch.setText("Защита от удаления");
         guardSwitch.setTextSize(16);
-        guardSwitch.setTextColor(getColor(R.color.text));
+        t.tint(guardSwitch);
         guardSwitch.setChecked(prefs.guardEnabled());
         guardSwitch.setPadding(dp(4), dp(14), dp(4), dp(2));
         guardSwitch.setOnCheckedChangeListener((x, on) -> setGuard(on));
         head.addView(guardSwitch);
         guardHint = new TextView(this);
         guardHint.setTextSize(13);
-        guardHint.setTextColor(getColor(R.color.text_dim));
+        guardHint.setTextColor(t.dim);
         guardHint.setPadding(dp(4), 0, dp(64), dp(6));
         head.addView(guardHint);
+
+        TextView themeLabel = new TextView(this);
+        themeLabel.setText("Тема");
+        themeLabel.setTextSize(16);
+        themeLabel.setTextColor(t.text);
+        themeLabel.setPadding(dp(4), dp(16), dp(4), dp(6));
+        head.addView(themeLabel);
+        head.addView(Theme.picker(this, t, this::pickTheme));
 
         TextView change = new TextView(this);
         change.setText("Сменить PIN");
         change.setTextSize(16);
-        change.setTextColor(getColor(R.color.green));
+        change.setTextColor(t.accent);
         change.setPadding(dp(4), dp(14), dp(4), dp(14));
         change.setOnClickListener(v -> showSetup(true));
         head.addView(change);
@@ -226,11 +238,12 @@ public class MainActivity extends Activity {
         section.setText("ПРИЛОЖЕНИЯ");
         section.setTextSize(12);
         section.setLetterSpacing(0.12f);
-        section.setTextColor(getColor(R.color.text_dim));
+        section.setTextColor(t.dim);
         section.setPadding(dp(4), dp(18), dp(4), dp(8));
         head.addView(section);
 
         list.addHeaderView(head, null, false);
+        Theme.fitSystemBars(list);
         adapter = new AppAdapter();
         list.setAdapter(adapter);
         setContentView(list);
@@ -284,18 +297,18 @@ public class MainActivity extends Activity {
             if (guardSwitch.isChecked() != g) guardSwitch.setChecked(g);
             if (!g) {
                 guardHint.setText("PIN при удалении и установке приложений и при входе в Настройки");
-                guardHint.setTextColor(getColor(R.color.text_dim));
+                guardHint.setTextColor(t.dim);
             } else if (adminActive()) {
                 guardHint.setText("Включена: без PIN нельзя удалить приложения, установить новые и открыть Настройки");
-                guardHint.setTextColor(getColor(R.color.text_dim));
+                guardHint.setTextColor(t.dim);
             } else {
                 guardHint.setText("Не до конца: разрешите «Замку» права администратора — выключите и включите снова");
-                guardHint.setTextColor(getColor(R.color.error));
+                guardHint.setTextColor(t.error);
             }
         }
         boolean on = AppLockService.isEnabled(this);
         statusText.setText(on ? "Защита включена" : "Защита выключена");
-        statusDot.setBackgroundResource(on ? R.drawable.dot_full : R.drawable.dot_empty);
+        statusDot.setBackground(t.dot(on, dp(10), dp(1.5f)));
         statusBtn.setVisibility(on ? View.GONE : View.VISIBLE);
     }
 
@@ -359,13 +372,21 @@ public class MainActivity extends Activity {
             il.rightMargin = dp(16);
             root.addView(icon, il);
             label.setTextSize(16);
-            label.setTextColor(getColor(R.color.text));
+            label.setTextColor(t.text);
             label.setSingleLine(true);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             root.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            t.tint(sw);
             root.addView(sw);
         }
     }
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private void pickTheme(int i) {
+        prefs.setTheme(i);
+        t = Theme.current(this);
+        t.applyWindow(this);
+        showMain();
+    }
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

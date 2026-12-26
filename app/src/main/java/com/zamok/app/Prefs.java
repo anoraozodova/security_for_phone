@@ -71,6 +71,9 @@ final class Prefs {
     boolean guardEnabled() { return sp.getBoolean("guard", false); }
     void setGuardEnabled(boolean on) { sp.edit().putBoolean("guard", on).apply(); }
 
+    int theme() { return sp.getInt("theme", 0); }
+    void setTheme(int i) { sp.edit().putInt("theme", i).apply(); }
+
     Set<String> lockedApps() { return new HashSet<>(sp.getStringSet("locked", new HashSet<>())); }
 
     boolean isLocked(String pkg) { return sp.getStringSet("locked", java.util.Collections.emptySet()).contains(pkg); }
