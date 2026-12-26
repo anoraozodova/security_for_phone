@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Замок</string>
+    <string name="service_name">Замок — защита приложений</string>
+    <string name="service_desc">Нужно, чтобы видеть, какое приложение открыто, и показывать экран PIN-кода перед защищёнными приложениями. Приложение ничего не читает с экрана и не отправляет в интернет.</string>
+</resources>

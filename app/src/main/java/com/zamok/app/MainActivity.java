@@ -1,0 +1,292 @@
+package com.zamok.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final long RELOCK_MS = 20_000;
+
+    private Prefs prefs;
+    private boolean authed;
+    private long leftAt;
+    private String firstPin;
+    private CancellationSignal bioCancel;
+
+    private TextView statusText, statusBtn;
+    private View statusDot;
+    private AppAdapter adapter;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = new Prefs(this);
+        if (!prefs.hasPin()) showSetup(false); else showAuth();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (authed && System.currentTimeMillis() - leftAt > RELOCK_MS) {
+            authed = false;
+            showAuth();
+        } else if (authed) {
+            refreshStatus();
+        }
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        leftAt = System.currentTimeMillis();
+        if (bioCancel != null) bioCancel.cancel();
+    }
+
+    // ---------- Создание / смена PIN ----------
+
+    private void showSetup(boolean change) {
+        firstPin = null;
+        PinPad pad = new PinPad(this);
+        pad.setTitle(change ? "Новый PIN" : "Придумайте PIN");
+        pad.setHint("4 цифры", false);
+        pad.setListener(new PinPad.Listener() {
+            @Override public void onPin(String pin) {
+                if (firstPin == null) {
+                    firstPin = pin;
+                    pad.clear();
+                    pad.setTitle("Повторите PIN");
+                    pad.setHint("Ещё раз те же 4 цифры", false);
+                } else if (firstPin.equals(pin)) {
+                    prefs.setPin(pin);
+                    authed = true;
+                    showMain();
+                } else {
+                    firstPin = null;
+                    pad.clear();
+                    pad.shake();
+                    pad.setTitle(change ? "Новый PIN" : "Придумайте PIN");
+                    pad.setHint("PIN не совпал, попробуйте снова", true);
+                }
+            }
+            @Override public void onBiometric() { }
+        });
+        setCentered(pad);
+    }
+
+    // ---------- Вход ----------
+
+    private void showAuth() {
+        PinPad pad = new PinPad(this);
+        pad.setTitle("Введите PIN");
+        pad.setHint("", false);
+        boolean bio = prefs.biometricEnabled() && Bio.available(this);
+        pad.setBiometricVisible(bio);
+        pad.setListener(new PinPad.Listener() {
+            @Override public void onPin(String pin) {
+                if (prefs.checkPin(pin)) {
+                    authed = true;
+                    showMain();
+                } else {
+                    pad.clear();
+                    pad.shake();
+                    long left = prefs.lockoutLeftMs();
+                    pad.setHint(left > 0 ? "Слишком много попыток. Подождите " + ((left + 999) / 1000) + " с"
+                            : "Неверный PIN", true);
+                }
+            }
+            @Override public void onBiometric() { startBio(); }
+        });
+        setCentered(pad);
+        if (bio) pad.post(this::startBio);
+    }
+
+    private void startBio() {
+        if (bioCancel != null) bioCancel.cancel();
+        bioCancel = Bio.show(this, null, () -> { authed = true; prefs.resetFails(); showMain(); });
+    }
+
+    private void setCentered(View v) {
+        FrameLayout root = new FrameLayout(this);
+        root.addView(v, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        setContentView(root);
+    }
+
+    // ---------- Главный экран ----------
+
+    private void showMain() {
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setSelector(android.R.color.transparent);
+        list.setClipToPadding(false);
+        list.setPadding(dp(20), dp(28), dp(20), dp(28));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.app_name);
+        title.setTextSize(32);
+        title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        title.setTextColor(getColor(R.color.text));
+        head.addView(title);
+
+        // Статус защиты
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackgroundResource(R.drawable.card_bg);
+        card.setPadding(dp(18), dp(16), dp(16), dp(16));
+        statusDot = new View(this);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
+        dl.rightMargin = dp(12);
+        card.addView(statusDot, dl);
+        statusText = new TextView(this);
+        statusText.setTextSize(16);
+        statusText.setTextColor(getColor(R.color.text));
+        card.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
+        statusBtn = new TextView(this);
+        statusBtn.setText("Включить");
+        statusBtn.setTextColor(getColor(R.color.bg));
+        statusBtn.setTextSize(14);
+        statusBtn.setBackgroundResource(R.drawable.btn_bg);
+        statusBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+        statusBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        card.addView(statusBtn);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.topMargin = dp(20);
+        head.addView(card, cl);
+
+        // Настройки
+        if (Bio.available(this)) {
+            Switch sw = new Switch(this);
+            sw.setText("Отпечаток или лицо");
+            sw.setTextSize(16);
+            sw.setTextColor(getColor(R.color.text));
+            sw.setChecked(prefs.biometricEnabled());
+            sw.setOnCheckedChangeListener((x, on) -> prefs.setBiometricEnabled(on));
+            sw.setPadding(dp(4), dp(18), dp(4), dp(10));
+            head.addView(sw);
+        }
+        TextView change = new TextView(this);
+        change.setText("Сменить PIN");
+        change.setTextSize(16);
+        change.setTextColor(getColor(R.color.green));
+        change.setPadding(dp(4), dp(14), dp(4), dp(14));
+        change.setOnClickListener(v -> showSetup(true));
+        head.addView(change);
+
+        TextView section = new TextView(this);
+        section.setText("ПРИЛОЖЕНИЯ");
+        section.setTextSize(12);
+        section.setLetterSpacing(0.12f);
+        section.setTextColor(getColor(R.color.text_dim));
+        section.setPadding(dp(4), dp(18), dp(4), dp(8));
+        head.addView(section);
+
+        list.addHeaderView(head, null, false);
+        adapter = new AppAdapter();
+        list.setAdapter(adapter);
+        setContentView(list);
+        refreshStatus();
+        new Thread(this::loadApps).start();
+    }
+
+    private void refreshStatus() {
+        if (statusText == null) return;
+        boolean on = AppLockService.isEnabled(this);
+        statusText.setText(on ? "Защита включена" : "Защита выключена");
+        statusDot.setBackgroundResource(on ? R.drawable.dot_full : R.drawable.dot_empty);
+        statusBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+    }
+
+    private void loadApps() {
+        PackageManager pm = getPackageManager();
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> res = pm.queryIntentActivities(i, 0);
+        Set<String> seen = new HashSet<>();
+        List<App> apps = new ArrayList<>();
+        for (ResolveInfo r : res) {
+            String p = r.activityInfo.packageName;
+            if (p.equals(getPackageName()) || !seen.add(p)) continue;
+            ApplicationInfo ai = r.activityInfo.applicationInfo;
+            apps.add(new App(p, ai.loadLabel(pm).toString(), ai.loadIcon(pm)));
+        }
+        Collator col = Collator.getInstance(Locale.getDefault());
+        Set<String> locked = prefs.lockedApps();
+        apps.sort((a, b) -> {
+            boolean la = locked.contains(a.pkg), lb = locked.contains(b.pkg);
+            if (la != lb) return la ? -1 : 1;
+            return col.compare(a.label, b.label);
+        });
+        runOnUiThread(() -> adapter.set(apps));
+    }
+
+    private static final class App {
+        final String pkg, label; final Drawable icon;
+        App(String p, String l, Drawable i) { pkg = p; label = l; icon = i; }
+    }
+
+    private final class AppAdapter extends BaseAdapter {
+        private List<App> items = new ArrayList<>();
+        void set(List<App> a) { items = a; notifyDataSetChanged(); }
+        @Override public int getCount() { return items.size(); }
+        @Override public Object getItem(int p) { return items.get(p); }
+        @Override public long getItemId(int p) { return p; }
+
+        @Override public View getView(int pos, View v, ViewGroup parent) {
+            Row r;
+            if (v == null) { r = new Row(); v = r.root; v.setTag(r); } else r = (Row) v.getTag();
+            App a = items.get(pos);
+            r.icon.setImageDrawable(a.icon);
+            r.label.setText(a.label);
+            r.sw.setOnCheckedChangeListener(null);
+            r.sw.setChecked(prefs.isLocked(a.pkg));
+            r.sw.setOnCheckedChangeListener((x, on) -> prefs.setLocked(a.pkg, on));
+            r.root.setOnClickListener(x -> r.sw.toggle());
+            return v;
+        }
+    }
+
+    private final class Row {
+        final LinearLayout root = new LinearLayout(MainActivity.this);
+        final ImageView icon = new ImageView(MainActivity.this);
+        final TextView label = new TextView(MainActivity.this);
+        final Switch sw = new Switch(MainActivity.this);
+        Row() {
+            root.setGravity(Gravity.CENTER_VERTICAL);
+            root.setPadding(dp(4), dp(10), dp(4), dp(10));
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(40), dp(40));
+            il.rightMargin = dp(16);
+            root.addView(icon, il);
+            label.setTextSize(16);
+            label.setTextColor(getColor(R.color.text));
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            root.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            root.addView(sw);
+        }
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}
