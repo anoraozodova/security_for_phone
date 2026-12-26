@@ -30,6 +30,8 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final long RELOCK_MS = 20_000;
+    private static final int REQ_ADMIN = 7;
+    private static final String[] STORES = {"com.android.vending", "com.sec.android.app.samsungapps"};
 
     private Prefs prefs;
     private boolean authed;
@@ -37,7 +39,8 @@ public class MainActivity extends Activity {
     private String firstPin;
     private CancellationSignal bioCancel;
 
-    private TextView statusText, statusBtn;
+    private TextView statusText, statusBtn, guardHint;
+    private Switch guardSwitch;
     private View statusDot;
     private AppAdapter adapter;
 
@@ -188,6 +191,20 @@ public class MainActivity extends Activity {
             sw.setPadding(dp(4), dp(18), dp(4), dp(10));
             head.addView(sw);
         }
+        guardSwitch = new Switch(this);
+        guardSwitch.setText("Защита от удаления");
+        guardSwitch.setTextSize(16);
+        guardSwitch.setTextColor(getColor(R.color.text));
+        guardSwitch.setChecked(prefs.guardEnabled());
+        guardSwitch.setPadding(dp(4), dp(14), dp(4), dp(2));
+        guardSwitch.setOnCheckedChangeListener((x, on) -> setGuard(on));
+        head.addView(guardSwitch);
+        guardHint = new TextView(this);
+        guardHint.setTextSize(13);
+        guardHint.setTextColor(getColor(R.color.text_dim));
+        guardHint.setPadding(dp(4), 0, dp(64), dp(6));
+        head.addView(guardHint);
+
         TextView change = new TextView(this);
         change.setText("Сменить PIN");
         change.setTextSize(16);
@@ -212,8 +229,61 @@ public class MainActivity extends Activity {
         new Thread(this::loadApps).start();
     }
 
+    // ---------- Защита от удаления ----------
+
+    private boolean adminActive() {
+        android.app.admin.DevicePolicyManager dpm = getSystemService(android.app.admin.DevicePolicyManager.class);
+        return dpm != null && dpm.isAdminActive(AdminReceiver.component(this));
+    }
+
+    private void setGuard(boolean on) {
+        if (on == prefs.guardEnabled()) return;
+        if (on && !adminActive()) {
+            // Настройки закрываются только после экрана прав администратора, чтобы PIN не всплыл поверх него.
+            Intent i = new Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, AdminReceiver.component(this))
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            "Тогда «Замок» нельзя будет удалить без PIN-кода.");
+            try { startActivityForResult(i, REQ_ADMIN); return; } catch (Exception ignored) { }
+        }
+        applyGuard(on);
+    }
+
+    private void applyGuard(boolean on) {
+        prefs.setGuardEnabled(on);
+        if (on) {
+            PackageManager pm = getPackageManager();
+            for (String store : STORES) {
+                try { pm.getPackageInfo(store, 0); prefs.setLocked(store, true); } catch (Exception ignored) { }
+            }
+            if (adapter != null) adapter.notifyDataSetChanged();
+        } else if (adminActive()) {
+            getSystemService(android.app.admin.DevicePolicyManager.class).removeActiveAdmin(AdminReceiver.component(this));
+        }
+        refreshStatus();
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_ADMIN) applyGuard(true);
+    }
+
     private void refreshStatus() {
         if (statusText == null) return;
+        if (guardHint != null) {
+            boolean g = prefs.guardEnabled();
+            if (guardSwitch.isChecked() != g) guardSwitch.setChecked(g);
+            if (!g) {
+                guardHint.setText("PIN при удалении и установке приложений и при входе в Настройки");
+                guardHint.setTextColor(getColor(R.color.text_dim));
+            } else if (adminActive()) {
+                guardHint.setText("Включена: без PIN нельзя удалить приложения, установить новые и открыть Настройки");
+                guardHint.setTextColor(getColor(R.color.text_dim));
+            } else {
+                guardHint.setText("Не до конца: разрешите «Замку» права администратора — выключите и включите снова");
+                guardHint.setTextColor(getColor(R.color.error));
+            }
+        }
         boolean on = AppLockService.isEnabled(this);
         statusText.setText(on ? "Защита включена" : "Защита выключена");
         statusDot.setBackgroundResource(on ? R.drawable.dot_full : R.drawable.dot_empty);

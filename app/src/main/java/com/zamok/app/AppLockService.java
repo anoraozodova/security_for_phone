@@ -22,6 +22,8 @@ public class AppLockService extends AccessibilityService {
     static volatile String unlockedPkg;
 
     private final Set<String> ignored = new HashSet<>();
+    /** Установщик/удаление приложений и Настройки — закрыты, когда включена защита от удаления. */
+    private final Set<String> guarded = new HashSet<>();
     private String currentPkg;
     private Prefs prefs;
 
@@ -29,7 +31,7 @@ public class AppLockService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 unlockedPkg = null;
-            } else if (currentPkg != null && prefs.isLocked(currentPkg)) {
+            } else if (currentPkg != null && mustLock(currentPkg)) {
                 showLock(currentPkg);
             }
         }
@@ -44,6 +46,7 @@ public class AppLockService extends AccessibilityService {
         if (imm != null) {
             for (InputMethodInfo i : imm.getInputMethodList()) ignored.add(i.getPackageName());
         }
+        findGuarded();
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
@@ -58,7 +61,33 @@ public class AppLockService extends AccessibilityService {
             currentPkg = pkg;
             if (!pkg.equals(unlockedPkg)) unlockedPkg = null;
         }
-        if (prefs.isLocked(pkg) && !pkg.equals(unlockedPkg)) showLock(pkg);
+        if (mustLock(pkg) && !pkg.equals(unlockedPkg)) showLock(pkg);
+    }
+
+    private boolean mustLock(String pkg) {
+        return prefs.isLocked(pkg) || (prefs.guardEnabled() && guarded.contains(pkg));
+    }
+
+    private void findGuarded() {
+        guarded.add("com.android.settings");
+        guarded.add("com.android.packageinstaller");
+        guarded.add("com.google.android.packageinstaller");
+        guarded.add("com.samsung.android.packageinstaller");
+        Intent[] probes = {
+                new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName())),
+                new Intent(Intent.ACTION_VIEW).setDataAndType(
+                        android.net.Uri.parse("content://x/a.apk"), "application/vnd.android.package-archive"),
+                new Intent(android.provider.Settings.ACTION_SETTINGS),
+                new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + getPackageName())),
+        };
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (Intent i : probes) {
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(i, 0)) {
+                guarded.add(r.activityInfo.packageName);
+            }
+        }
+        guarded.removeAll(ignored);
     }
 
     private void showLock(String pkg) {

@@ -62,6 +62,10 @@ final class Prefs {
     boolean biometricEnabled() { return sp.getBoolean("bio", true); }
     void setBiometricEnabled(boolean on) { sp.edit().putBoolean("bio", on).apply(); }
 
+    /** Защита от удаления: PIN на удаление/установку приложений и на Настройки. */
+    boolean guardEnabled() { return sp.getBoolean("guard", false); }
+    void setGuardEnabled(boolean on) { sp.edit().putBoolean("guard", on).apply(); }
+
     Set<String> lockedApps() { return new HashSet<>(sp.getStringSet("locked", new HashSet<>())); }
 
     boolean isLocked(String pkg) { return sp.getStringSet("locked", java.util.Collections.emptySet()).contains(pkg); }
