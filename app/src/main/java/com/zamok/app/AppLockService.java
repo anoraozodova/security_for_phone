@@ -76,6 +76,9 @@ public class AppLockService extends AccessibilityService {
         guarded.add("com.android.packageinstaller");
         guarded.add("com.google.android.packageinstaller");
         guarded.add("com.samsung.android.packageinstaller");
+        // Xiaomi: свой установщик и «Безопасность» (там тоже можно удалять приложения и снимать разрешения).
+        guarded.add("com.miui.packageinstaller");
+        guarded.add("com.miui.securitycenter");
         Intent[] probes = {
                 new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getPackageName())),
                 new Intent(Intent.ACTION_VIEW).setDataAndType(

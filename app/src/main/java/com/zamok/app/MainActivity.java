@@ -31,7 +31,8 @@ import java.util.Set;
 public class MainActivity extends Activity {
     private static final long RELOCK_MS = 20_000;
     private static final int REQ_ADMIN = 7;
-    private static final String[] STORES = {"com.android.vending", "com.sec.android.app.samsungapps"};
+    private static final String[] STORES = {"com.android.vending", "com.sec.android.app.samsungapps",
+            "com.xiaomi.mipicks", "com.xiaomi.market"};
 
     private Prefs prefs;
     private Theme t;
@@ -205,6 +206,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
         cl.topMargin = dp(20);
         head.addView(card, cl);
+        if (isXiaomi()) head.addView(xiaomiCard(), cl2());
 
         // Настройки
         if (Bio.available(this)) {
@@ -262,6 +264,75 @@ public class MainActivity extends Activity {
         setContentView(list);
         refreshStatus();
         new Thread(this::loadApps).start();
+    }
+
+    // ---------- Xiaomi ----------
+
+    private static boolean isXiaomi() {
+        String m = android.os.Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco");
+    }
+
+    private LinearLayout.LayoutParams cl2() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(12);
+        return p;
+    }
+
+    /**
+     * На Xiaomi (MIUI / HyperOS) приложению по умолчанию запрещено показывать окна из фона
+     * и запускаться само, поэтому экран PIN не появлялся бы. Даём кнопки прямо на нужные экраны.
+     */
+    private View xiaomiCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(t.rounded(t.surface, dp(18)));
+        card.setPadding(dp(18), dp(16), dp(16), dp(16));
+        TextView title = new TextView(this);
+        title.setText("Настройки Xiaomi");
+        title.setTextSize(16);
+        title.setTextColor(t.text);
+        card.addView(title);
+        TextView body = new TextView(this);
+        body.setText("Без этих разрешений экран PIN не появится. Включите «Всплывающие окна в фоне», "
+                + "«Показ на экране блокировки» и «Автозапуск», а в «Контроле активности» выберите «Нет ограничений».");
+        body.setTextSize(13);
+        body.setTextColor(t.dim);
+        body.setLineSpacing(0, 1.15f);
+        body.setPadding(0, dp(8), 0, dp(12));
+        card.addView(body);
+        card.addView(xiaomiButton("Другие разрешения", new Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", getPackageName())), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        card.addView(xiaomiButton("Автозапуск", new Intent().setClassName("com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity")), lp);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
+        lp2.topMargin = dp(8);
+        card.addView(xiaomiButton("О приложении (батарея)", null), lp2);
+        return card;
+    }
+
+    private TextView xiaomiButton(String label, Intent miui) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextSize(15);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(t.accent);
+        b.setBackground(t.rounded(Theme.withAlpha(t.accent, 0x1F), dp(24)));
+        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        b.setOnClickListener(v -> {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            try {
+                startActivity(miui != null ? miui : details);
+            } catch (Exception e) {
+                // Экран называется по-разному в разных версиях MIUI / HyperOS — открываем общие сведения.
+                try { startActivity(details); } catch (Exception ignored) { }
+            }
+        });
+        return b;
     }
 
     // ---------- Защита от удаления ----------
