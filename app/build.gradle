@@ -6,8 +6,8 @@ android {
         applicationId 'com.zamok.app'
         minSdk 28
         targetSdk 35
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.3'
     }
     // Ключ подписи не хранится в репозитории. Создайте keystore.properties рядом с settings.gradle:
     // storeFile=../zamok.keystore  storePassword=...  keyAlias=zamok  keyPassword=...

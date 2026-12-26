@@ -11,7 +11,7 @@ rm -rf "$B"; mkdir -p "$B"/{res,gen,classes,dex}
 sed 's/<manifest /<manifest package="com.zamok.app" /' app/src/main/AndroidManifest.xml > "$B/AndroidManifest.xml"
 "$BT/aapt2" compile --dir app/src/main/res -o "$B/res/res.zip"
 "$BT/aapt2" link -I "$AJ" --manifest "$B/AndroidManifest.xml" --min-sdk-version 28 --target-sdk-version 35 \
-  --version-code 3 --version-name 1.2 --java "$B/gen" -o "$B/base.apk" "$B/res/res.zip"
+  --version-code 4 --version-name 1.3 --java "$B/gen" -o "$B/base.apk" "$B/res/res.zip"
 javac -nowarn --release 17 -cp "$AJ" -d "$B/classes" $(find app/src/main/java "$B/gen" -name '*.java')
 "$BT/d8" --release --min-api 28 --lib "$AJ" --output "$B/dex" $(find "$B/classes" -name '*.class')
 cp "$B/base.apk" "$B/unsigned.apk"; (cd "$B/dex" && zip -q -j ../unsigned.apk classes.dex)

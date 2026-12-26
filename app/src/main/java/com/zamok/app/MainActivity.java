@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private String firstPin;
     private CancellationSignal bioCancel;
 
-    private TextView statusText, statusBtn, guardHint;
+    private TextView statusText, statusSteps, statusBtn, guardHint;
     private Switch guardSwitch;
     private View statusDot;
     private AppAdapter adapter;
@@ -169,26 +169,39 @@ public class MainActivity extends Activity {
 
         // Статус защиты
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(t.rounded(t.surface, dp(18)));
         card.setPadding(dp(18), dp(16), dp(16), dp(16));
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
         statusDot = new View(this);
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
         dl.rightMargin = dp(12);
-        card.addView(statusDot, dl);
+        statusRow.addView(statusDot, dl);
         statusText = new TextView(this);
         statusText.setTextSize(16);
         statusText.setTextColor(t.text);
-        card.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
+        statusRow.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(statusRow);
+        // Android не даёт приложению включить службу специальных возможностей самому: только вручную.
+        statusSteps = new TextView(this);
+        statusSteps.setText("Android разрешает включить это только вручную. В открывшемся окне: "
+                + "Установленные приложения → Замок → включить. Если переключатель серый — "
+                + "Настройки → Приложения → Замок → ⋮ → «Разрешить ограниченные настройки».");
+        statusSteps.setTextSize(13);
+        statusSteps.setTextColor(t.dim);
+        statusSteps.setLineSpacing(0, 1.15f);
+        statusSteps.setPadding(0, dp(10), 0, dp(12));
+        card.addView(statusSteps);
         statusBtn = new TextView(this);
-        statusBtn.setText("Включить");
+        statusBtn.setText("Открыть специальные возможности");
         statusBtn.setTextColor(t.onAccent);
-        statusBtn.setTextSize(14);
+        statusBtn.setTextSize(15);
+        statusBtn.setGravity(Gravity.CENTER);
         statusBtn.setBackground(t.button(dp(24)));
-        statusBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+        statusBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
         statusBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        card.addView(statusBtn);
+        card.addView(statusBtn, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
         cl.topMargin = dp(20);
         head.addView(card, cl);
@@ -309,7 +322,13 @@ public class MainActivity extends Activity {
         boolean on = AppLockService.isEnabled(this);
         statusText.setText(on ? "Защита включена" : "Защита выключена");
         statusDot.setBackground(t.dot(on, dp(10), dp(1.5f)));
+        statusSteps.setVisibility(on ? View.GONE : View.VISIBLE);
         statusBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+        // Без службы спецвозможностей «Замок» не видит открытые приложения, значит и защита от удаления не работает.
+        if (guardHint != null && prefs.guardEnabled() && !on) {
+            guardHint.setText("Заработает, когда защита выше будет включена");
+            guardHint.setTextColor(t.error);
+        }
     }
 
     private void loadApps() {
