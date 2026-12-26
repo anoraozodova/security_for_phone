@@ -16,6 +16,7 @@ import javax.crypto.spec.PBEKeySpec;
 final class Prefs {
     static final int MAX_ATTEMPTS = 5;
     static final long LOCKOUT_MS = 30_000;
+    static final long MAX_LOCKOUT_MS = 15 * 60_000;
 
     private final SharedPreferences sp;
 
@@ -41,19 +42,23 @@ final class Prefs {
         byte[] salt = Base64.decode(sp.getString("pin_salt", ""), Base64.NO_WRAP);
         boolean ok = hash(pin, salt).equals(sp.getString("pin_hash", null));
         if (ok) {
-            sp.edit().putInt("fails", 0).apply();
+            sp.edit().putInt("fails", 0).putInt("lockouts", 0).apply();
         } else {
             int fails = sp.getInt("fails", 0) + 1;
             SharedPreferences.Editor e = sp.edit().putInt("fails", fails);
             if (fails >= MAX_ATTEMPTS) {
-                e.putInt("fails", 0).putLong("lock_until", System.currentTimeMillis() + LOCKOUT_MS);
+                // Каждая следующая пауза вдвое длиннее: 30 с, 1 мин, 2 мин … до 15 мин.
+                int n = sp.getInt("lockouts", 0);
+                long wait = Math.min(MAX_LOCKOUT_MS, LOCKOUT_MS << Math.min(n, 10));
+                e.putInt("fails", 0).putInt("lockouts", n + 1)
+                        .putLong("lock_until", System.currentTimeMillis() + wait);
             }
             e.apply();
         }
         return ok;
     }
 
-    void resetFails() { sp.edit().putInt("fails", 0).apply(); }
+    void resetFails() { sp.edit().putInt("fails", 0).putInt("lockouts", 0).apply(); }
 
     long lockoutLeftMs() {
         return Math.max(0, sp.getLong("lock_until", 0) - System.currentTimeMillis());

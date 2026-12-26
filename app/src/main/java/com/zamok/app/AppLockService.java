@@ -39,7 +39,6 @@ public class AppLockService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         prefs = new Prefs(this);
-        ignored.add(getPackageName());
         ignored.add("android");
         ignored.add("com.android.systemui");
         InputMethodManager imm = getSystemService(InputMethodManager.class);
@@ -49,19 +48,23 @@ public class AppLockService extends AccessibilityService {
         findGuarded();
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
-        registerReceiver(screen, f);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screen, f, RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screen, f);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         if (ignored.contains(pkg)) return;
+        // Сам экран блокировки не считается сменой приложения, иначе после разблокировки он появлялся бы снова.
+        if (pkg.equals(getPackageName()) && e.getClassName() != null
+                && e.getClassName().toString().equals(LockActivity.class.getName())) return;
 
         if (!pkg.equals(currentPkg)) {
             currentPkg = pkg;
             if (!pkg.equals(unlockedPkg)) unlockedPkg = null;
         }
-        if (mustLock(pkg) && !pkg.equals(unlockedPkg)) showLock(pkg);
+        if (!pkg.equals(getPackageName()) && mustLock(pkg) && !pkg.equals(unlockedPkg)) showLock(pkg);
     }
 
     private boolean mustLock(String pkg) {
@@ -88,6 +91,7 @@ public class AppLockService extends AccessibilityService {
             }
         }
         guarded.removeAll(ignored);
+        guarded.remove(getPackageName());
     }
 
     private void showLock(String pkg) {

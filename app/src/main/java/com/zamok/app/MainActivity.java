@@ -113,15 +113,24 @@ public class MainActivity extends Activity {
                 } else {
                     pad.clear();
                     pad.shake();
-                    long left = prefs.lockoutLeftMs();
-                    pad.setHint(left > 0 ? "Слишком много попыток. Подождите " + ((left + 999) / 1000) + " с"
-                            : "Неверный PIN", true);
+                    if (!showLockout(pad)) pad.setHint("Неверный PIN", true);
                 }
             }
             @Override public void onBiometric() { startBio(); }
         });
         setCentered(pad);
+        showLockout(pad);
         if (bio) pad.post(this::startBio);
+    }
+
+    /** Блокирует клавиатуру на время паузы после неверных попыток. @return true, если пауза идёт. */
+    private boolean showLockout(PinPad pad) {
+        long left = prefs.lockoutLeftMs();
+        if (left <= 0) { pad.setInputEnabled(true); return false; }
+        pad.setInputEnabled(false);
+        pad.setHint("Слишком много попыток. Подождите " + ((left + 999) / 1000) + " с", true);
+        pad.postDelayed(() -> { if (!showLockout(pad)) pad.setHint("", false); }, 1000);
+        return true;
     }
 
     private void startBio() {

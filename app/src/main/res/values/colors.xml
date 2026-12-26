@@ -5,6 +5,6 @@
     <color name="green">#3E7B58</color>
     <color name="green_soft">#8DB89A</color>
     <color name="text">#2B3A2F</color>
-    <color name="text_dim">#7C8572</color>
-    <color name="error">#B5533C</color>
+    <color name="text_dim">#6B7462</color>
+    <color name="error">#A9472F</color>
 </resources>
